@@ -52,3 +52,5 @@ data/sft/conditions_v3/eval_goldv2_chunks.jsonl
 # 중소벤처24 자동 판단 결과(tools/smes24_auto.py, 서버에서 매일 쓴다)
 data/smes24/auto.jsonl
 data/smes24/auto_report.json
+# 오라클 서버로 보낼 .env(비밀 값, deploy/oracle/make_env.py가 만든다)
+.env.oracle

@@ -7,8 +7,8 @@
 FROM node:22-bookworm-slim AS kordoc
 WORKDIR /opt/kordoc
 COPY tools/kordoc/package.json tools/kordoc/package-lock.json ./
-# CPU 추론만 쓴다: onnxruntime의 CUDA·TensorRT 공급자(약 280MB)와 다른 운영체제 바이너리를 지운다
-RUN npm ci --omit=dev --no-audit --no-fund  && cd node_modules/onnxruntime-node/bin/napi-v6  && rm -rf darwin win32 linux/arm64 linux/x64/libonnxruntime_providers_cuda.so linux/x64/libonnxruntime_providers_tensorrt.so
+# CPU 추론만 쓴다: onnxruntime의 CUDA·TensorRT 공급자(약 280MB)와 다른 운영체제 바이너리를 지운다(지금 CPU의 것만 남긴다: amd64=AWS, arm64=오라클 A1)
+RUN npm ci --omit=dev --no-audit --no-fund  && cd node_modules/onnxruntime-node/bin/napi-v6  && rm -rf darwin win32 linux/x64/libonnxruntime_providers_cuda.so linux/x64/libonnxruntime_providers_tensorrt.so  && if [ "$(dpkg --print-architecture)" = arm64 ]; then rm -rf linux/x64; else rm -rf linux/arm64; fi
 
 FROM python:3.12-slim
 
