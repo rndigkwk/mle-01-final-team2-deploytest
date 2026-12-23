@@ -1,0 +1,31 @@
+# 오라클 A1(ARM)용 이미지가 빌드되고 뜨는지 확인한다. 올리지 않는다(이미지는 서버에서 만든다, deploy/oracle)
+name: images-arm
+on:
+  push:
+    paths: ["api/Dockerfile", "deploy/embed_server/**", "deploy/oracle/**", "requirements.lock.txt", "requirements-pipeline.txt", ".github/workflows/images-arm.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: docker build -f api/Dockerfile -t api .
+      - name: 데이터 없이 /health
+        run: |
+          docker run -d --name api -e APP_ENV=local -p 8000:8000 api
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
+          docker logs api; exit 1
+      - name: 배포 구성 문법
+        run: touch .env && API_DOMAIN=example.org docker compose -f deploy/aws/docker-compose.yml -f deploy/oracle/docker-compose.yml config -q
+  embed:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: docker build -f deploy/embed_server/Dockerfile -t embed .
+      - run: docker run --rm embed python -c "import torch, sentence_transformers, deploy.embed_server.app; print(torch.__version__)"

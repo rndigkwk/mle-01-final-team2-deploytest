@@ -75,6 +75,7 @@ docs/
 | 개발 환경 만들기 | [개발 시작](guides/GUIDE_개발시작_v0.1.md), [도구 사용](guides/GUIDE_도구_사용안내_v0.1.md) |
 | 배포와 데이터 수집 | [배포 점검](guides/GUIDE_배포점검_v0.1.md) |
 | 장애가 났을 때 | [장애 복구와 플랜 B](guides/RUNBOOK_장애복구_플랜B_v0.1.md) |
+| 오라클 무료 티어에 배포 | [오라클 배포 절차](guides/RUNBOOK_오라클배포_v0.1.md) |
 | 모니터링 | [모니터링](guides/GUIDE_모니터링_v0.1.md) |
 | 학습과 모델 교체 | [QLoRA 학습](guides/GUIDE_Qwen_QLoRA_학습_v0.1.md), [임베딩 운영 전환](guides/RUNBOOK_임베딩운영전환_v0.2.md) |
 | 라벨링 | [라벨링 안내](guides/GOLDSET_라벨링_가이드_v0.1.md) |

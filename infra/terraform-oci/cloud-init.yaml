@@ -1,0 +1,10 @@
+#cloud-config
+# 오라클 Ubuntu 이미지는 서버 안 iptables가 22번 말고는 막는다. 보안 목록과 별개로 80·443을 연다
+package_update: true
+packages: [docker.io, docker-compose-v2, docker-buildx, iptables-persistent]
+runcmd:
+  - iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -j ACCEPT
+  # Docker가 넣은 규칙까지 저장하지 않게 파일에 한 줄만 더한다
+  - sed -i '0,/^-A INPUT/s//-A INPUT -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -j ACCEPT\n-A INPUT/' /etc/iptables/rules.v4
+  - usermod -aG docker ubuntu
+  - systemctl enable --now docker
