@@ -17,11 +17,24 @@ compose() { docker compose --env-file .env -f deploy/aws/docker-compose.yml -f d
 export API_IMAGE="$IMAGE"
 compose config --quiet 2>/dev/null || { echo "!! compose 구성이나 .env를 읽지 못했다"; exit 1; }
 
+# 공고 갱신(refresh.sh)과 겹치지 않게 한다
+exec 9>/tmp/jiwongak-refresh.lock
+flock -w 1800 9 || { echo "!! 공고 갱신이 30분 넘게 끝나지 않는다"; exit 1; }
+
 # 컨테이너는 1000번 사용자로 돈다
 mkdir -p data/reviews
 sudo chown -R 1000:1000 data/reviews
 
 compose build api $EMBED
+
+PERSONAL=""
+mkdir -p data/pipeline
+if grep -q '^JIWONGAK_PERSONAL=1' .env; then PERSONAL=1; fi
+# API는 뜰 때 그래프를 읽으므로 본인 Aura를 먼저 채운다. 실패해도 그래프 없이 서비스한다
+if [ -n "$PERSONAL" ] && grep -q '^NEO4J_URI=.' .env; then
+  if bash deploy/testserver/refresh.sh --graph > data/pipeline/graph.log 2>&1; then echo "== Aura 적재 OK"; else
+    echo "!! Aura 적재 실패(그래프 없이 계속한다)"; grep '!!' data/pipeline/graph.log || tail -n 15 data/pipeline/graph.log; fi
+fi
 
 ready() {
   local end=$((SECONDS + 240)) why=""
@@ -38,6 +51,15 @@ if { [ -z "$EMBED" ] || compose up -d --no-build --wait --wait-timeout 300 embed
   echo "$IMAGE" > .deploy_image
   echo "== OK: $IMAGE"
   compose ps --format 'table {{.Service}}\t{{.Status}}'
+  # 공고 자동 갱신 예약(개인용이고 수집 키가 있을 때만). 서버가 켜져 있는 동안 10분마다 보고 하루 한 번 돈다
+  CRON="$(crontab -l 2>/dev/null | grep -v jiwongak-refresh || true)"
+  if [ -n "$PERSONAL" ] && grep -q '^BIZINFO_API_KEY=.' .env; then
+    CRON="$CRON
+*/10 * * * * cd $PWD && bash deploy/testserver/refresh.sh --if-due >> $PWD/data/pipeline/refresh.log 2>&1 # jiwongak-refresh"
+    mkdir -p data/pipeline
+    echo "== 공고 자동 갱신: 켬(하루 한 번)"
+  fi
+  printf '%s\n' "$CRON" | sed '/^$/d' | crontab -
   exit 0
 fi
 echo "!! 배포 실패. 최근 로그(설정 값은 가림):"

@@ -23,7 +23,8 @@ if [ "${2:-}" = "--with-data" ]; then
     git -c core.autocrlf=false archive --format=tar.gz -o "$DATA" HEAD data/cleaned/LATEST "data/cleaned/$(git show HEAD:data/cleaned/LATEST | tr -d '\r\n')" \
       data/goldsets/conditions/v1.1 data/reviews/requirements data/ref data/graph "data/지원사업_법령" "data/사전"
   fi
-  "${SSH[@]}" 'sudo chown -R "$(id -u):$(id -g)" ~/jiwongak/data 2>/dev/null; tar -xzf - -C ~/jiwongak' < "$DATA"
+  # 데이터를 바꾸면 오늘 갱신 기록을 지워 자동 갱신이 다시 돌게 한다
+  "${SSH[@]}" 'sudo chown -R "$(id -u):$(id -g)" ~/jiwongak/data 2>/dev/null; tar -xzf - -C ~/jiwongak && rm -f ~/jiwongak/data/pipeline/refresh_state ~/jiwongak/data/pipeline/refresh_prev' < "$DATA"
   # 임베딩 서버를 쓰는 구성만 모델을 올린다(개인용 구성에는 없다)
   if grep -q '^COMPOSE_PROFILES=.*embed' .env.testserver; then tar -cf - data/models/jiwongak-embeddinggemma-2-ft-nat | "${SSH[@]}" 'tar -xf - -C ~/jiwongak'; fi
 fi

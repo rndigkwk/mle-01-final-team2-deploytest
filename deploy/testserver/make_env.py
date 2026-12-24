@@ -3,9 +3,13 @@
     python deploy/testserver/make_env.py --api-domain 1-2-3-4.sslip.io --web-origin https://<새 프로젝트>.vercel.app \
         --vllm-base-url https://<pod-id>-8000.proxy.runpod.net/v1
 
-개인 계정용(OpenAI와 본인 Supabase만 쓴다. RunPod·Neo4j·임베딩 모델 없음, docs/guides/GUIDE_개인AWS_서버유지_v0.1.md):
+개인 계정용(본인 OpenAI·Supabase가 기본, docs/guides/GUIDE_개인AWS_서버유지_v0.1.md):
 
-    python deploy/testserver/make_env.py --personal --api-domain 1-2-3-4.sslip.io --web-origin https://<새 프로젝트>.vercel.app
+    python deploy/testserver/make_env.py --personal --aura --api-domain 1-2-3-4.sslip.io --web-origin https://<새 프로젝트>.vercel.app
+
+    --aura                     본인 Neo4j Aura도 쓴다(.env의 NEO4J_*). 팀 Aura를 넣으면 안 된다
+    --vllm-base-url <주소>     본인 RunPod vLLM도 쓴다(선택). 꺼져 있으면 OpenAI가 답한다
+    공고 자동 갱신은 .env에 BIZINFO_API_KEY와 KSTARTUP_API_KEY가 둘 다 있으면 켜진다
 
 VLLM_API_KEY는 .env나 환경변수에서 읽는다(명령줄 인자로 받지 않는다: 기록에 남는다).
 """
@@ -23,6 +27,8 @@ COPY = ["SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SECRET_KEY", "NEO4J_URI", "NEO
         "NEO4J_DATABASE", "ADMIN_EMAILS", "VLLM_API_KEY"]
 PERSONAL = ["SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SECRET_KEY", "ADMIN_EMAILS"]
 PROVISIONAL = {"PROVISIONAL_PASS_UNREVIEWED": "1", "PROVISIONAL_PASS_MIN_SATISFIED": "1", "PROVISIONAL_PASS_MODE": "label"}
+AURA = ["NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD", "NEO4J_DATABASE"]
+PUBLIC_VLLM = "Qwen/Qwen3.5-9B"  # 누구나 받을 수 있는 기본 모델(팀 파인튜닝 어댑터는 비공개)
 MODEL = "blanden77/jiwongak-embeddinggemma-2-ft-nat"
 
 
@@ -35,15 +41,26 @@ def read_env(path: Path) -> dict[str, str]:
     return out
 
 
-def build(src: dict[str, str], api_domain: str, web_origin: str, vllm_base_url: str = "", personal: bool = False) -> dict[str, str]:
-    out = {k: src.get(k, "") for k in (PERSONAL if personal else COPY)}
+def build(src: dict[str, str], api_domain: str, web_origin: str, vllm_base_url: str = "", personal: bool = False,
+          aura: bool = False, vllm_model: str = "") -> dict[str, str]:
+    names = COPY
+    if personal:
+        names = PERSONAL + (AURA if aura else []) + (["VLLM_API_KEY"] if vllm_base_url else [])
+    out = {k: src.get(k, "") for k in names}
     out["OPENAI_API_KEY"] = src.get("OPENAI_API_KEY") or src.get("OPEN_API", "")
     missing = [k for k, v in out.items() if not v and k != "NEO4J_DATABASE"]
     if missing:
         raise SystemExit("값이 없습니다: " + ", ".join(missing))
     out |= {"API_DOMAIN": api_domain, "APP_CORS_ORIGINS": json.dumps([web_origin])} | PROVISIONAL
     if personal:
-        return out  # 검색은 BM25, 답변은 OpenAI 기본 모델(config/models.yaml)
+        # 검색은 BM25, 답변은 OpenAI 기본 모델(config/models.yaml). 표시가 있어야 refresh.sh가 돈다
+        out["JIWONGAK_PERSONAL"] = "1"
+        if aura:
+            out["RAG_GRAPH_BOOST"] = "4"
+        if vllm_base_url:
+            out |= {"VLLM_BASE_URL": vllm_base_url, "VLLM_MODEL": vllm_model or PUBLIC_VLLM, "VLLM_TIMEOUT_S": "90", "NOTICE_QA_CRAG": "single"}
+        keys = {"BIZINFO_API_KEY": src.get("BIZINFO_API_KEY", ""), "KSTARTUP_API_KEY": src.get("KSTARTUP_API_KEY") or src.get("k_startup", "")}
+        return out | keys if all(keys.values()) else out
     out |= {
         "COMPOSE_PROFILES": "embed",
         # 운영과 같은 모델 구성(파인튜닝 9B + 공고 질의는 기본 9B)
@@ -65,18 +82,29 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api-domain", required=True)
     ap.add_argument("--web-origin", required=True)
-    how = ap.add_mutually_exclusive_group(required=True)
-    how.add_argument("--vllm-base-url", default="")
-    how.add_argument("--personal", action="store_true", help="OpenAI와 본인 Supabase만 쓰는 개인 계정용")
+    ap.add_argument("--vllm-base-url", default="", help="팀 구성은 필수, 개인용은 선택")
+    ap.add_argument("--vllm-model", default="", help=f"개인용 vLLM의 모델 이름(기본 {PUBLIC_VLLM})")
+    ap.add_argument("--personal", action="store_true", help="본인 계정들만 쓰는 개인용")
+    ap.add_argument("--aura", action="store_true", help="개인용에서 본인 Neo4j Aura도 쓴다")
     ap.add_argument("--src", type=Path, default=ROOT / ".env")
     ap.add_argument("--out", type=Path, default=ROOT / ".env.testserver")
     a = ap.parse_args()
+    if not a.personal and not a.vllm_base_url:
+        ap.error("--personal이나 --vllm-base-url이 필요합니다")
+    if not a.personal and (a.aura or a.vllm_model):
+        ap.error("--aura와 --vllm-model은 --personal과 함께 씁니다")
+    if a.vllm_base_url and not (a.vllm_base_url.startswith("https://") and a.vllm_base_url.endswith("/v1")):
+        ap.error("--vllm-base-url은 https://…/v1 모양이어야 합니다")
     src = read_env(a.src)
     if os.environ.get("VLLM_API_KEY"):
         src["VLLM_API_KEY"] = os.environ["VLLM_API_KEY"]
-    env = build(src, a.api_domain, a.web_origin, a.vllm_base_url, a.personal)
+    env = build(src, a.api_domain, a.web_origin, a.vllm_base_url, a.personal, a.aura, a.vllm_model)
     a.out.write_text("".join(f"{k}={v}\n" for k, v in env.items()), encoding="utf-8", newline="\n")
     print(f"{a.out.name}: {len(env)}개 이름을 썼다(값은 표시하지 않음)")
+    if a.personal:
+        def on(k: str) -> str:
+            return "켬" if env.get(k) else "끔"
+        print(f"공고 자동 갱신 {on('BIZINFO_API_KEY')}, Aura {on('NEO4J_URI')}, RunPod vLLM {on('VLLM_BASE_URL')}")
     return 0
 
 

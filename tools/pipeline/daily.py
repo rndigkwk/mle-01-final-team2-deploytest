@@ -26,6 +26,7 @@
   python -m tools.pipeline.daily --no-embed         # 벡터 색인을 다시 만들지 않음
   python -m tools.pipeline.daily --cleanup          # 오래된 실행 폴더·마감 공고의 신청 양식 원본 정리(서버 크론이 준다)
   python -m tools.pipeline.daily --retry-pending    # 수집 일시 실패면 알림을 미룬다(pipeline.sh가 30분 뒤 한 번 더 돌린다)
+  python -m tools.pipeline.daily --personal --cleanup  # 개인 계정용 서버(deploy/testserver/refresh.sh)
   python -m tools.pipeline.daily --if-changed       # 30분 수집용: 수집 원본이 앞 실행과 같으면 정리·적재 없이 끝낸다
                                                     # 앞 실행에서 적재만 실패했으면 원본이 같아도 그 단계만 다시 한다(최대 3번, 2026-12-22)
 같은 날 두 번째 정리층부터는 스냅숏 이름에 시각을 붙인다(YYYYMMDD_HHMM). 서비스 중인 스냅숏 폴더를 덮어쓰지 않기 위해서다
@@ -76,6 +77,8 @@ DAILY_PRUNE_LABELS = ("Requirement", "Condition", "Organization", "Notice")
 # LATEST를 바꾼 뒤 이 단계가 실패하면 degraded(종료 코드 2). 정리층과 그래프·검수 큐·수집 기록이 어긋난다.
 # 벡터 색인·첨부는 설계상 앞 것으로 이어 가므로(BM25로 낮춤·API 본문) 경고로 둔다
 DEGRADE_STEPS = ("graph_export", "aura_sync", "review_queue_build", "review_queue_supabase", "ingest_runs_supabase")
+PERSONAL_MAX_DELETE = 100_000  # 개인용(--personal) Aura는 파일에서 다시 만들 수 있는 사본이고, 며칠씩 꺼 두면 한 번에 많이 바뀐다
+PERSONAL_NEW_ATTACHMENTS = 100  # 개인용에서 한 번에 받는 새 공고 첨부 수. 나머지는 다음 실행이 이어 받는다
 EXIT_OK, EXIT_FAIL, EXIT_DEGRADED, EXIT_RELOAD, EXIT_TRANSIENT = 0, 1, 2, 3, 75
 # 적재 단계 → 그 단계가 실패하면 함께 못 하는 뒤 단계. 원본이 그대로인 30분 실행이 실패한 것만 다시 한다(2026-12-22)
 LOAD_STEPS = {"graph_export": "aura_sync", "aura_sync": None, "review_queue_build": "review_queue_supabase",
@@ -99,12 +102,12 @@ def write_latest(path: Path, value: str) -> None:
             tmp.unlink()
 
 
-def aura_sync_args(host: str, run_id: str, report: Path) -> list[str]:
+def aura_sync_args(host: str, run_id: str, report: Path, max_delete: int = DAILY_MAX_DELETE) -> list[str]:
     """매일 Aura 동기화 명령. 바뀐 공고에서 사라진 요건·조건·기관은 지운다(--prune).
     사람이 검수한 노드는 도구가 보호하고, 한꺼번에 많이 지워지는 것을 막으려고 하루 삭제 상한을 둔다(넘으면 아무것도 쓰지 않고 경고).
     실행 폴더 이름을 실행 ID로 넘겨 노드·관계에 first_run·last_run을 남긴다(--rollback-run으로 이 실행분만 되돌린다)."""
     return ["tools/sync_graph_neo4j.py", "--apply", "--prune", "--prune-labels", *DAILY_PRUNE_LABELS,
-            "--max-delete", str(DAILY_MAX_DELETE), "--confirm-host", host, "--with-rules", "--run-id", run_id,
+            "--max-delete", str(max_delete), "--confirm-host", host, "--with-rules", "--run-id", run_id,
             "--report", str(report)]
 
 
@@ -243,6 +246,8 @@ def load(run: Run, a, only: set[str] | None = None) -> None:
     # 적재(Aura·Supabase)
     if a.no_load:
         run.step("load", "skip", reason="--no-load")
+        if getattr(a, "personal", False):
+            personal_aura(run, graph_ok)
         return
     if want("aura_sync"):
         host = aura_host()
@@ -254,6 +259,24 @@ def load(run: Run, a, only: set[str] | None = None) -> None:
         run.sh("review_queue_supabase", ["tools/sync_review_queue_supabase.py", "--push"], timeout=1800, fatal=False)
     if want("ingest_runs_supabase"):
         run.sh("ingest_runs_supabase", ["tools/record_ingest_runs.py", "--push"], timeout=600, fatal=False)
+
+
+def personal_aura_ready() -> str | None:
+    """개인용: 처음 적재(tools/pipeline/personal_graph.py)를 마친 본인 Aura의 호스트. 다른 DB거나 적재 전이면 None."""
+    host = aura_host()
+    return host if host and (read_state(DATA / "pipeline" / "personal_aura.json") or {}).get("host") == host else None
+
+
+def personal_aura(run: Run, graph_ok: bool) -> None:
+    """개인용: 본인 Aura에만 쓴다. 처음 적재 때 빈 DB였는지 확인한 곳이 아니면 쓰지 않는다(팀 Aura를 덮어쓰지 않게)."""
+    if not aura_host():
+        run.step("aura_sync", "skip", reason="Aura를 쓰지 않는 구성")
+    elif not graph_ok:
+        run.step("aura_sync", "warn", reason="그래프 내보내기 실패")
+    elif not (host := personal_aura_ready()):
+        run.step("aura_sync", "warn", reason="처음 적재 전이다(refresh.sh --graph)")
+    else:
+        run.sh("aura_sync", aura_sync_args(host, run.out.name, run.out / "aura_plan.json", PERSONAL_MAX_DELETE), timeout=1800, fatal=False)
 
 
 def pending_path() -> Path:
@@ -378,6 +401,30 @@ def attachment_dir(root: Path | None = None) -> Path | None:
     return best
 
 
+def new_attachment_ids(attachments: Path, prev_chunks: Path, manifest: dict, limit: int = PERSONAL_NEW_ATTACHMENTS) -> list[str]:
+    """본문 파일이 있는데 앞 정리층에 첨부 청크가 없고 아직 받지 않은 공고. 번호가 큰(새) 공고부터 limit개."""
+    def rows(p: Path) -> list[dict]:
+        return [json.loads(x) for x in p.read_text(encoding="utf-8").split("\n") if x.strip()] if p.exists() else []
+
+    have = {c["notice_id"] for c in rows(prev_chunks) if str(c.get("origin") or "").startswith("ATTACHMENT")}
+    have |= {r["notice_id"] for r in manifest.get("results", []) if r.get("status") == "OK"}
+    return sorted({r["notice_id"] for r in rows(attachments) if r.get("role") == "PRINT_BODY"} - have, reverse=True)[:limit]
+
+
+def personal_attachments(run: Run, raw_run: str, prev: str | None) -> None:
+    """개인용: 첨부 원본 없이 시작하므로 새 공고의 본문 파일만 받아 읽는다. 있던 공고는 정리 단계가 앞 청크를 이어 쓴다."""
+    root = BIZ / "files"
+    fdir = next(iter(sorted(root.glob("*_personal"))), root / f"{raw_run[:8]}_personal")
+    ids = new_attachment_ids(BIZ / "parsed" / raw_run / "attachments.jsonl", CLEANED / (prev or "-") / "chunks.jsonl", _json(fdir / "manifest.json"))
+    run.step("attachments_plan", "ok", new=len(ids), limit=PERSONAL_NEW_ATTACHMENTS)
+    if ids:
+        where = ["--resume" if (fdir / "manifest.json").exists() else "--out-dir", str(fdir)]
+        run.sh("attachments_download", ["tools/download_bizinfo_attachments.py", *(x for i in ids for x in ("--notice", i)), *where],
+               timeout=3600, fatal=False)
+    if (fdir / "manifest.json").exists():  # 앞 실행이 받기만 하고 끊겼어도 이어서 읽는다
+        run.sh("attachments_extract", ["tools/extract_attachment_text.py", "--files", str(fdir), "--incremental", "--ocr"], timeout=3600, fatal=False)
+
+
 FORM_FILES = BIZ / "files" / "forms"
 
 
@@ -480,7 +527,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="수집 원본 지문이 마지막 교체 때와 같으면 정리·적재 없이 끝낸다(30분 수집 크론)")
     ap.add_argument("--retry-pending", action="store_true",
                     help="수집 일시 실패(종료 코드 75)면 알림을 보내지 않는다(pipeline.sh가 다시 돌린다)")
+    ap.add_argument("--personal", action="store_true",
+                    help="개인 계정용 서버(deploy/testserver/refresh.sh): Supabase에 쓰지 않고, 첨부는 새 공고만 받고, 본인 Aura가 있으면 거기에만 쓴다")
     a = ap.parse_args(argv)
+    if a.personal:
+        a.no_load = a.no_embed = True
     started = datetime.now(KST)
     run = Run(RUNS / f"{started:%Y%m%d_%H%M%S}")
     prev_latest = _read(CLEANED / "LATEST")
@@ -525,8 +576,10 @@ def main(argv: list[str] | None = None) -> int:
             run.report(status="degraded" if rc == EXIT_DEGRADED else "ok", no_change=True, **result)
             return rc
         # 3. 첨부: 새 공고 파일만 받고 새 파일만 읽는다(kordoc·OCR). 실패해도 계속
-        fdir = None if a.skip_attachments else attachment_dir()
-        if fdir:
+        fdir = None if a.skip_attachments or a.personal else attachment_dir()
+        if a.personal and not a.skip_attachments:
+            personal_attachments(run, raw, prev_latest)
+        elif fdir:
             role = _json(fdir / "manifest.json").get("role") or "PRINT_BODY"
             run.say(f"  첨부 폴더 {fdir.name}(이어받기)")
             if run.sh("attachments_download", ["tools/download_bizinfo_attachments.py", "--all", "--role", role, "--resume", str(fdir)],
@@ -542,8 +595,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             run.step("kstartup_manual_attachments", "skip", reason="--skip-attachments" if a.skip_attachments else "inbox에 파일 없음")
         # 3-2. 신청 양식(신청서 초안·원본 양식으로 받기): 첨부 이름으로 양식을 고르고 새 양식 파일만 받아 항목을 뽑는다(2026-12-08 사용자 결정)
-        if a.skip_attachments:
-            run.step("forms", "skip", reason="--skip-attachments")
+        if a.skip_attachments or a.personal:
+            run.step("forms", "skip", reason="--skip-attachments" if a.skip_attachments else "--personal")
         else:
             update_forms(run, raw)
         # 3-3. 중소벤처24: 새 공고를 규칙으로 판단해 확실한 것만 더한다(2026-12-23 사용자 결정, 팀 검토 전). 하루 한 번.
@@ -556,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
             run.sh("smes24_auto", ["tools/smes24_auto.py"], timeout=300, fatal=False)
         # 4. 정리층(LATEST는 아직 안 바꾼다)
         snap = CLEANED / snapshot_name(today, CLEANED, started)
-        run.sh("preprocess", ["tools/preprocess_notices.py", "--no-latest", "--out-name", snap.name], timeout=1800)
+        run.sh("preprocess", ["tools/preprocess_notices.py", "--no-latest", "--out-name", snap.name, *(["--carry-attachments"] if a.personal else [])], timeout=1800)
         rep = _json(snap / "cleaning_report.json")
         prev_rep = _json(CLEANED / prev_latest / "cleaning_report.json") if prev_latest else None
         problems = check_cleaned(rep, prev_rep)
