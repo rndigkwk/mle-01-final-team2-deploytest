@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 API_IMAGE="$(cat .deploy_image)"
 export API_IMAGE
 compose() { docker compose --env-file .env -f deploy/aws/docker-compose.yml -f deploy/testserver/docker-compose.yml "$@"; }
-compose up -d --no-build --wait --wait-timeout 300 embed
+if grep -q '^COMPOSE_PROFILES=.*embed' .env; then compose up -d --no-build --wait --wait-timeout 300 embed; fi
 compose up -d --no-build
 compose restart api
 end=$((SECONDS + 240))

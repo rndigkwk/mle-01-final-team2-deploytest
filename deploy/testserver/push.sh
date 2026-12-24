@@ -24,7 +24,8 @@ if [ "${2:-}" = "--with-data" ]; then
       data/goldsets/conditions/v1.1 data/reviews/requirements data/ref data/graph "data/지원사업_법령" "data/사전"
   fi
   "${SSH[@]}" 'sudo chown -R "$(id -u):$(id -g)" ~/jiwongak/data 2>/dev/null; tar -xzf - -C ~/jiwongak' < "$DATA"
-  tar -cf - data/models/jiwongak-embeddinggemma-2-ft-nat | "${SSH[@]}" 'tar -xf - -C ~/jiwongak'
+  # 임베딩 서버를 쓰는 구성만 모델을 올린다(개인용 구성에는 없다)
+  if grep -q '^COMPOSE_PROFILES=.*embed' .env.testserver; then tar -cf - data/models/jiwongak-embeddinggemma-2-ft-nat | "${SSH[@]}" 'tar -xf - -C ~/jiwongak'; fi
 fi
 "${SSH[@]}" 'umask 077; cat > ~/jiwongak/.env' < .env.testserver
 "${SSH[@]}" "cd ~/jiwongak && bash deploy/testserver/deploy.sh $TAG"
