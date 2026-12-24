@@ -36,6 +36,12 @@ if [ -n "$PERSONAL" ] && grep -q '^NEO4J_URI=.' .env; then
     echo "!! Aura 적재 실패(그래프 없이 계속한다)"; grep '!!' data/pipeline/graph.log || tail -n 15 data/pipeline/graph.log; fi
 fi
 
+# 벡터 색인도 API가 뜰 때 읽는다. 앞에 만든 벡터는 다시 쓰고 바뀐 것만 OpenAI에 보낸다. 실패하면 단어 검색만 한다
+if [ -n "$PERSONAL" ] && grep -q '^EMBED_MODEL=.' .env; then
+  if bash deploy/testserver/refresh.sh --index > data/pipeline/index.log 2>&1; then echo "== 벡터 색인 OK"; else
+    echo "!! 벡터 색인 실패(단어 검색만으로 계속한다)"; tail -n 5 data/pipeline/index.log; fi
+fi
+
 ready() {
   local end=$((SECONDS + 240)) why=""
   while [ "$SECONDS" -lt "$end" ]; do

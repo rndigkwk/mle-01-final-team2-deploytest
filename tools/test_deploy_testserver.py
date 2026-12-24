@@ -39,6 +39,13 @@ class MakeEnv(unittest.TestCase):
         with self.assertRaises(SystemExit):
             build({**src, "NEO4J_PASSWORD": ""}, *ARGS[:2], personal=True, aura=True)
 
+    def test_personal_openai_embedding(self):
+        out = build(SRC, *ARGS, personal=True, openai_embedding=True)
+        # EMBED_API_KEY가 없으면 VLLM_API_KEY가 OpenAI로 나간다
+        self.assertEqual((out["EMBED_API_KEY"], out["EMBED_MODEL"], out["EMBED_DIM"]), ("v-openai", "text-embedding-3-small", "512"))
+        self.assertNotIn("VECTOR_STORE", out)
+        self.assertFalse([k for k in build(SRC, *ARGS) if "DENSE" in k])  # 팀 구성의 기준값은 그대로
+
     def test_team_config_is_not_personal(self):
         self.assertNotIn("JIWONGAK_PERSONAL", build(SRC | {"KSTARTUP_API_KEY": "x"}, *ARGS))
 

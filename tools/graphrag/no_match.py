@@ -19,7 +19,8 @@ import os
 import re
 
 COV_MIN_HYBRID = 0.40
-DENSE_MIN = 0.47  # 2026-12-21 ft-nat 임베딩 재측정(위 설명). 예전 OpenAI 임베딩 때 0.65
+# 2026-12-21 ft-nat 임베딩 재측정(위 설명). 예전 OpenAI 임베딩 때 0.65. 다른 임베딩을 쓰는 구성은 SEARCH_DENSE_MIN으로 바꾼다
+DENSE_MIN = float(os.environ.get("SEARCH_DENSE_MIN") or 0.47)
 COV_MIN_BM25 = 0.36
 
 

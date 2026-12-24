@@ -214,6 +214,7 @@ class Embedder:
         cfg: EmbedConfig,
         timeout_s: float = 30.0,
         http_client=None,
+        max_retries: int = 0,
     ):
         from openai import OpenAI
 
@@ -228,7 +229,7 @@ class Embedder:
             base_url=cfg.base_url,
             api_key=cfg.api_key or "EMPTY",
             timeout=timeout_s,
-            max_retries=0,
+            max_retries=max_retries,
             http_client=http_client,
         )
 
