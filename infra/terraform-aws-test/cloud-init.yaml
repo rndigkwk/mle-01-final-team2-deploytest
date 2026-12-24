@@ -1,0 +1,24 @@
+#cloud-config
+package_update: true
+packages: [docker.io, docker-compose-v2, docker-buildx]
+swap: { filename: /swapfile, size: 2147483648 }
+write_files:
+  - path: /etc/systemd/system/jiwongak-boot.service
+    content: |
+      [Unit]
+      Description=jiwongak containers after boot
+      Requires=docker.service
+      After=docker.service network-online.target
+      Wants=network-online.target
+      ConditionPathExists=/home/ubuntu/jiwongak/.deploy_image
+      [Service]
+      Type=oneshot
+      User=ubuntu
+      TimeoutStartSec=900
+      ExecStart=/bin/bash /home/ubuntu/jiwongak/deploy/testserver/boot.sh
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - usermod -aG docker ubuntu
+  - systemctl enable --now docker
+  - systemctl enable jiwongak-boot.service

@@ -1,7 +1,7 @@
-# 오라클 클라우드(ARM A1)용 덧씌우기. deploy/aws/docker-compose.yml 위에 겹쳐 쓴다(-f 두 번). 순서는 docs/guides/RUNBOOK_오라클배포_v0.1.md
+# 운영과 따로 띄우는 테스트 서버용 덧씌우기. deploy/aws/docker-compose.yml 위에 겹쳐 쓴다(-f 두 번). 순서는 docs/guides/RUNBOOK_AWS테스트서버_v0.1.md
 # 운영(AWS)과 같은 Supabase·Aura를 읽으므로, 운영 데이터를 바꾸거나 메일을 두 번 보낼 수 있는 기능을 여기서 막는다.
 # environment는 .env보다 먼저라 .env에 다른 값이 있어도 아래 값이 쓰인다.
-name: jiwongak-oci
+name: jiwongak-test
 
 services:
   api:
@@ -12,4 +12,4 @@ services:
 
   # 일일 파이프라인은 Supabase 벡터와 Aura를 고치고 메일을 보낸다. 운영(AWS)에서만 돈다
   pipeline:
-    entrypoint: ["sh", "-c", "echo '오라클 서버에서는 파이프라인을 돌리지 않는다(운영 DB와 충돌)' >&2; exit 1"]
+    entrypoint: ["sh", "-c", "echo '테스트 서버에서는 파이프라인을 돌리지 않는다(운영 DB와 충돌)' >&2; exit 1"]

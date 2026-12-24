@@ -1,6 +1,6 @@
-"""저장소 .env에서 오라클 서버에 필요한 값만 골라 .env.oracle을 만든다. 값은 화면에 찍지 않는다.
+"""저장소 .env에서 테스트 서버에 필요한 값만 골라 .env.testserver을 만든다. 값은 화면에 찍지 않는다.
 
-    python deploy/oracle/make_env.py --api-domain 1-2-3-4.sslip.io --web-origin https://<새 프로젝트>.vercel.app \
+    python deploy/testserver/make_env.py --api-domain 1-2-3-4.sslip.io --web-origin https://<새 프로젝트>.vercel.app \
         --vllm-base-url https://<pod-id>-8000.proxy.runpod.net/v1
 
 VLLM_API_KEY는 .env나 환경변수에서 읽는다(명령줄 인자로 받지 않는다: 기록에 남는다).
@@ -63,7 +63,7 @@ def main() -> int:
     ap.add_argument("--web-origin", required=True)
     ap.add_argument("--vllm-base-url", required=True)
     ap.add_argument("--src", type=Path, default=ROOT / ".env")
-    ap.add_argument("--out", type=Path, default=ROOT / ".env.oracle")
+    ap.add_argument("--out", type=Path, default=ROOT / ".env.testserver")
     a = ap.parse_args()
     src = read_env(a.src)
     if os.environ.get("VLLM_API_KEY"):
