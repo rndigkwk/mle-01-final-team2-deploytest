@@ -1,8 +1,8 @@
-"""오라클 배포 환경 파일: 필요한 값만 담기고, 빠진 값이 있으면 멈추는지 본다."""
+"""테스트 서버 배포 환경 파일: 필요한 값만 담기고, 빠진 값이 있으면 멈추는지 본다."""
 import json
 import unittest
 
-from deploy.oracle.make_env import COPY, build
+from deploy.testserver.make_env import COPY, build
 
 SRC = {k: f"v-{k}" for k in COPY} | {"OPEN_API": "v-openai", "HF_TOKEN": "x", "SUPA_PWD": "x", "BIZINFO_API_KEY": "x"}
 ARGS = ("1-2-3-4.sslip.io", "https://web.example", "https://pod.example/v1")

@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
-# 오라클 서버(ARM) 안에서 이미지를 만들고 띄운 뒤 준비 상태를 확인한다. 이 PC에서는 push.sh가 대신 부른다.
-#   bash deploy/oracle/deploy.sh <태그>
+# 테스트 서버 안에서 이미지를 만들고 띄운 뒤 준비 상태를 확인한다. 이 PC에서는 push.sh가 대신 부른다.
+#   bash deploy/testserver/deploy.sh <태그>
 # 실패하면 앞 이미지로 되돌리고 종료 코드 1로 끝난다. 비밀 값은 출력하지 않는다.
 set -euo pipefail
 TAG="${1:?이미지 태그를 주세요}"
 cd "$(dirname "$0")/../.."
-[ "$(uname -m)" = aarch64 ] || { echo "!! ARM(aarch64) 서버가 아니다"; exit 1; }
 [ -f .env ] || { echo "!! .env가 없다"; exit 1; }
 [ -f data/cleaned/LATEST ] || { echo "!! data/cleaned/LATEST가 없다"; exit 1; }
 [ -d data/models/jiwongak-embeddinggemma-2-ft-nat ] || { echo "!! 임베딩 모델이 없다(data/models)"; exit 1; }
 
 IMAGE="jiwongak-api:$TAG"
 PREV="$(cat .deploy_image 2>/dev/null || true)"
-compose() { docker compose --env-file .env -f deploy/aws/docker-compose.yml -f deploy/oracle/docker-compose.yml "$@"; }
+compose() { docker compose --env-file .env -f deploy/aws/docker-compose.yml -f deploy/testserver/docker-compose.yml "$@"; }
 export API_IMAGE="$IMAGE"
 compose config --quiet 2>/dev/null || { echo "!! compose 구성이나 .env를 읽지 못했다"; exit 1; }
 
-# 컨테이너는 1000번 사용자로 돈다. 오라클 Ubuntu의 ubuntu 계정은 번호가 다를 수 있다
+# 컨테이너는 1000번 사용자로 돈다
 mkdir -p data/reviews
 sudo chown -R 1000:1000 data/reviews
 

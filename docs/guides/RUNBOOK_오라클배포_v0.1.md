@@ -1,5 +1,7 @@
 # 오라클 클라우드 무료 티어 배포 절차 v0.1
 
+> **2026-12-24 중단.** 오사카에 무료 A1 자리가 약 20시간 동안 한 번도 나지 않아 [AWS 테스트 서버](RUNBOOK_AWS테스트서버_v0.1.md)로 바꿨다. 아래의 `deploy/oracle`은 `deploy/testserver`로 옮겼고, 빈자리 대기 스크립트(`wait_capacity.sh`)는 지웠다. 기록으로만 둔다.
+
 2026-12-23 작성. API 서버를 AWS EC2에서 오라클 상시 무료 ARM 서버로 옮기는 절차다. 비밀 값과 Pod 주소는 적지 않는다.
 
 ## 1. 구성
@@ -25,7 +27,7 @@
 
 - A1: 매월 1,500 OCPU시간·9,000GB시간, 합쳐서 2 OCPU·12GB. 한국어 소개 페이지의 24GB는 예전 값이다([공식 문서](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm))
 - 볼륨 합계 200GB. 무료 자원은 **홈 리전**에서만 만들 수 있고, 가입 뒤 홈 리전은 바꿀 수 없다
-- 춘천 리전에는 A1이 없다. 한국이면 서울(`ap-seoul-1`)을 고른다
+- 춘천 리전에는 A1이 없다. **이 배포의 홈 리전은 오사카(`ap-osaka-1`)다**(가입 화면에 서울이 없어 고름, 2026-12-23). DB(Supabase)는 서울이라 호출마다 지연이 조금 붙는다
 - `Out of host capacity`는 자리가 없다는 뜻이다. 가용 도메인을 바꾸거나 시간을 두고 다시 한다
 - 7일 동안 CPU·네트워크·메모리가 모두 20% 미만이면 회수될 수 있다
 - `infra/terraform-oci/variables.tf`가 한도를 넘는 값을 막는다
@@ -36,7 +38,7 @@
 2. 로그인 승인: 아래 명령이 여는 브라우저에서 로그인한다. 토큰은 1시간짜리다
    ```bash
    uv tool install oci-cli
-   oci session authenticate --region ap-seoul-1 --profile-name jiwongak
+   oci session authenticate --region ap-osaka-1 --profile-name jiwongak
    ```
 3. Vercel 팀 접근 승인(Claude가 만들 때만)
 4. `.env`에 `VLLM_API_KEY`를 넣는다. Pod의 같은 이름 환경 변수와 같은 값이다
@@ -50,7 +52,7 @@
 ssh-keygen -t ed25519 -f ~/.ssh/jiwongak_oci -N "" -C jiwongak-oci
 cd infra/terraform-oci
 cat > terraform.tfvars <<EOF
-region           = "ap-seoul-1"
+region           = "ap-osaka-1"
 compartment_ocid = "<테넌시 OCID>"
 ssh_cidr         = "<이 PC의 공인 IP>/32"
 EOF
@@ -59,6 +61,14 @@ terraform plan -out tfplan    # 6 to add, 0 to change, 0 to destroy인지 본다
 terraform apply tfplan
 terraform output
 ```
+
+`Out of host capacity`가 나오면 네트워크는 만들어진 채로 서버만 빠진다. 자리가 날 때까지 기다렸다가 만드는 스크립트를 돌린다.
+
+```bash
+bash deploy/oracle/wait_capacity.sh 20    # 최대 20시간. 이 PC가 켜져 있어야 한다
+```
+
+로그인 토큰은 약 8시간이면 끝난다. 더 오래 기다리려면 API 키를 만들어 `~/.oci/config`에 `[jiwongak-key]` 프로필로 등록한다(스크립트가 자동으로 쓴다). 이 키는 계정과 같은 권한이고 만료가 없으니 **서버가 만들어지면 콘솔과 PC에서 지운다**.
 
 `terraform.tfvars`와 상태 파일은 git에 올라가지 않는다. 서버 안 방화벽(iptables)과 Docker는 `cloud-init.yaml`이 맡는다.
 
@@ -129,3 +139,5 @@ ORACLE_DATA_TGZ=<받은 묶음.tar.gz> bash deploy/oracle/push.sh <서버 IP> --
 | 날짜 | 내용 |
 |---|---|
 | 2026-12-23 | 이 PC와 Pod 안에서 확인: vLLM 두 모델 추론 정상, Supabase 벡터 40,405개·Aura 읽기 정상 |
+| 2026-12-23 | 네트워크(VCN·서브넷·보안 목록) 생성. 서버는 오사카 A1 자리 부족으로 거절(2 OCPU·1 OCPU 모두, 장애 도메인 3곳 모두). 빈자리 대기 시작 |
+| 2026-12-24 | 자동 생성 시도를 약 20시간 이어 갔지만 모두 자리 부족. 중단 |

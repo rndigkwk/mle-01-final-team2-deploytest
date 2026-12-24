@@ -8,7 +8,7 @@ terraform {
 }
 
 provider "oci" {
-  auth                = "SecurityToken" # oci session authenticate로 받은 짧은 토큰. API 키 파일을 두지 않는다
+  auth                = var.oci_auth # 기본은 oci session authenticate로 받은 짧은 토큰
   config_file_profile = var.oci_profile
   region              = var.region
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# 이 PC(Git Bash)에서 코드·데이터·모델·.env.oracle을 오라클 서버로 올리고 배포한다. 저장소 루트에서 실행한다.
-#   bash deploy/oracle/push.sh <서버 IP> [--with-data]
+# 이 PC(Git Bash)에서 코드·데이터·모델·.env.testserver을 테스트 서버로 올리고 배포한다. 저장소 루트에서 실행한다.
+#   bash deploy/testserver/push.sh <서버 IP> [--with-data]
 # --with-data: 판정 데이터와 임베딩 모델도 올린다(처음 한 번, 데이터가 바뀌었을 때)
 set -euo pipefail
 IP="${1:?서버 IP를 주세요}"
 cd "$(dirname "$0")/../.."
-KEY="${OCI_SSH_KEY:-$HOME/.ssh/jiwongak_oci}"
+KEY="${TEST_SSH_KEY:-$HOME/.ssh/jiwongak_test}"
 SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "ubuntu@$IP")
-[ -f .env.oracle ] || { echo "!! .env.oracle이 없다(make_env.py로 만든다)"; exit 1; }
+[ -f .env.testserver ] || { echo "!! .env.testserver이 없다(make_env.py로 만든다)"; exit 1; }
 git diff --quiet HEAD -- api agent config tools deploy || { echo "!! 커밋하지 않은 코드 변경이 있다. 커밋한 뒤 다시 돌린다"; exit 1; }
 TAG="$(git rev-parse --short HEAD)-$(date +%m%d%H%M)"
 
@@ -16,7 +16,7 @@ TAG="$(git rev-parse --short HEAD)-$(date +%m%d%H%M)"
 git -c core.autocrlf=false archive --format=tar.gz HEAD api agent config tools deploy requirements.lock.txt requirements-pipeline.txt .dockerignore \
   | "${SSH[@]}" 'tar -xzf - -C ~/jiwongak'
 if [ "${2:-}" = "--with-data" ]; then
-  DATA="${ORACLE_DATA_TGZ:-}" # 운영 서버에서 받은 최신 묶음이 있으면 그것을 쓴다
+  DATA="${TEST_DATA_TGZ:-}" # 운영 서버에서 받은 최신 묶음이 있으면 그것을 쓴다
   if [ -z "$DATA" ]; then
     DATA=dist/jiwongak-data.tar.gz
     mkdir -p dist
@@ -26,5 +26,5 @@ if [ "${2:-}" = "--with-data" ]; then
   "${SSH[@]}" 'sudo chown -R "$(id -u):$(id -g)" ~/jiwongak/data 2>/dev/null; tar -xzf - -C ~/jiwongak' < "$DATA"
   tar -cf - data/models/jiwongak-embeddinggemma-2-ft-nat | "${SSH[@]}" 'tar -xf - -C ~/jiwongak'
 fi
-"${SSH[@]}" 'umask 077; cat > ~/jiwongak/.env' < .env.oracle
-"${SSH[@]}" "cd ~/jiwongak && bash deploy/oracle/deploy.sh $TAG"
+"${SSH[@]}" 'umask 077; cat > ~/jiwongak/.env' < .env.testserver
+"${SSH[@]}" "cd ~/jiwongak && bash deploy/testserver/deploy.sh $TAG"

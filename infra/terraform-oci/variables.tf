@@ -5,7 +5,7 @@ variable "oci_profile" {
 }
 
 variable "region" {
-  description = "계정의 홈 리전(무료 자원은 홈 리전에서만 만들 수 있다). 예: ap-seoul-1"
+  description = "계정의 홈 리전(무료 자원은 홈 리전에서만 만들 수 있다). 예: ap-osaka-1"
   type        = string
   validation {
     condition     = var.region != "ap-chuncheon-1"
@@ -63,5 +63,16 @@ variable "boot_volume_gb" {
   validation {
     condition     = var.boot_volume_gb >= 50 && var.boot_volume_gb <= 200
     error_message = "50~200GB(무료 한도는 볼륨을 모두 합쳐 200GB)."
+  }
+}
+
+variable "oci_auth" {
+  description = "SecurityToken(로그인 토큰, 최대 약 8시간) 또는 ApiKey(만료 없음, 오래 기다릴 때만)"
+  type        = string
+  default     = "SecurityToken"
+
+  validation {
+    condition     = contains(["SecurityToken", "ApiKey"], var.oci_auth)
+    error_message = "SecurityToken 또는 ApiKey만 쓸 수 있다."
   }
 }
