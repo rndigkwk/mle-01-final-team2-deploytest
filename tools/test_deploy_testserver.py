@@ -26,6 +26,21 @@ class MakeEnv(unittest.TestCase):
         out = build(src, *ARGS[:2], personal=True)
         self.assertFalse([k for k in out if k.startswith(("VLLM", "NEO4J", "EMBED", "COMPOSE", "VECTOR"))])
         self.assertTrue(all(out.values()))
+        self.assertNotIn("BIZINFO_API_KEY", out)
+
+    def test_personal_options(self):
+        src = SRC | {"k_startup": "v-ks", "NEO4J_DATABASE": ""}
+        out = build(src, *ARGS[:2], personal=True)
+        self.assertEqual((out["BIZINFO_API_KEY"], out["KSTARTUP_API_KEY"]), ("x", "v-ks"))
+        # .env에 팀 값이 있어도 켜지 않으면 보내지 않는다
+        self.assertFalse([k for k in out if k.startswith(("VLLM", "NEO4J"))])
+        out = build(src, *ARGS, personal=True, aura=True)
+        self.assertEqual((out["NEO4J_URI"], out["VLLM_BASE_URL"], out["VLLM_MODEL"]), ("v-NEO4J_URI", ARGS[2], "Qwen/Qwen3.5-9B"))
+        with self.assertRaises(SystemExit):
+            build({**src, "NEO4J_PASSWORD": ""}, *ARGS[:2], personal=True, aura=True)
+
+    def test_team_config_is_not_personal(self):
+        self.assertNotIn("JIWONGAK_PERSONAL", build(SRC | {"KSTARTUP_API_KEY": "x"}, *ARGS))
 
 
 if __name__ == "__main__":

@@ -552,6 +552,25 @@ def carry_closed(prev_dir: Path | None, notices: list[dict], chunks: list[dict])
     return carried, cchunks, {"from": prev_dir.name, "notices": len(carried), "chunks": len(cchunks)}
 
 
+def carry_attachments(prev_dir: Path | None, notices: list[dict], chunks: list[dict]) -> tuple[list[dict], dict]:
+    """첨부 원본이 없는 서버(개인용)에서 쓴다. 이번에 첨부 청크가 없는 공고에 앞 정리층의 첨부 청크를 이어 붙인다."""
+    if not prev_dir or not (prev_dir / "chunks.jsonl").exists():
+        return [], {"from": None, "notices": 0, "chunks": 0}
+    has = {c["notice_id"] for c in chunks if str(c.get("origin") or "").startswith("ATTACHMENT")}
+    want = {n["notice_id"]: n for n in notices if n["notice_id"] not in has}
+
+    def rows(name: str):
+        return (json.loads(x) for x in (prev_dir / name).read_text(encoding="utf-8").split("\n") if x.strip())
+
+    out = [{**c, "is_open": want[c["notice_id"]]["is_open"]} for c in rows("chunks.jsonl")
+           if c["notice_id"] in want and str(c.get("origin") or "").startswith("ATTACHMENT")]
+    ids = {c["notice_id"] for c in out}
+    for r in rows("notices.jsonl"):
+        if r["notice_id"] in ids and r.get("attachments"):
+            want[r["notice_id"]]["attachments"] = r["attachments"]
+    return out, {"from": prev_dir.name, "notices": len(ids), "chunks": len(out)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     fulls = sorted((REPO / "data" / "kstartup" / "raw").glob("*_full"))
@@ -567,6 +586,8 @@ def main() -> None:
                     help="고른 중소벤처24 공고(data/smes24/notices.jsonl)를 넣는다(기본은 환경 변수 SMES24_ENABLED=1일 때만)")
     ap.add_argument("--org-llm", action="store_true", default=os.environ.get("ORG_TITLE_LLM") == "1",
                     help="기관 이름 직함 떼기에서 규칙으로 못 푼 이름을 LLM(기본 gpt-4.1-mini)에 묻는다(ORG-1). 결과는 data/ref/org_title_table.json에 저장")
+    ap.add_argument("--carry-attachments", action="store_true",
+                    help="첨부 청크가 없는 공고에 앞 정리층(--carry-closed-from)의 첨부 청크를 이어 붙인다(첨부 원본이 없는 개인용 서버)")
     args = ap.parse_args()
     global TODAY
     TODAY = args.today
@@ -582,7 +603,10 @@ def main() -> None:
     if carry_name is None and args.carry_closed_from == out_name:  # 같은 폴더에 다시 쓰면 이전 보고서의 출처를 쓴다
         old = REPO / "data" / "cleaned" / args.carry_closed_from / "cleaning_report.json"
         carry_name = (json.loads(old.read_text(encoding="utf-8")).get("carried_closed") or {}).get("from") if old.exists() else None
-    cn, cc, carried = carry_closed(REPO / "data" / "cleaned" / carry_name if carry_name else None, bn + kn + sn, bc + kc + sc)
+    prev_dir = REPO / "data" / "cleaned" / carry_name if carry_name else None
+    ac, carried_att = carry_attachments(prev_dir, bn + kn, bc + kc) if args.carry_attachments else ([], None)
+    bc += ac
+    cn, cc, carried = carry_closed(prev_dir, bn + kn + sn, bc + kc + sc)
     notices, chunks = bn + cn + kn + sn, bc + cc + kc + sc
     org_titles = split_org_titles(notices, rg, use_llm=args.org_llm)
     rel = related_groups(notices)
@@ -599,7 +623,7 @@ def main() -> None:
     if not args.no_latest:
         _write_latest(REPO / "data" / "cleaned" / "LATEST", out.name)
     rep = {"cleaned_at": datetime.now().isoformat(timespec="seconds"), "inputs": {"bizinfo_run": (BIZ / "raw" / "LATEST").read_text().strip(), "kstartup_raw": kraw.name},
-           "carried_closed": carried,
+           "carried_closed": carried, **({"carried_attachments": carried_att} if carried_att else {}),
            "counts": dict(report), "fields_changed_by_cleaning": dict(sorted(changed.items())),
            "org_split": {"kstartup_with_flags": len(org_review), "title_split": sum(1 for r in org_review if "title_split" in r["flags"]), "multiple_orgs": sum(1 for r in org_review if "multiple_orgs" in r["flags"])},
            "org_title_split": org_titles,
