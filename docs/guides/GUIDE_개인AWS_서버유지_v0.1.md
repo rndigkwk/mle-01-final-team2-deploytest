@@ -134,6 +134,19 @@ AI가 안내하는 대로 Supabase 화면에서 SQL을 실행하고, **Authentic
 - 공고를 찾을 때도 질문이 OpenAI로 간다. 답변은 이미 OpenAI가 하고 있다
 - 매일 갱신할 때 새 공고도 함께 바꾼다. OpenAI가 응답하지 않으면 단어로만 찾는다
 
+> **중요: 임베딩 모델을 바꿀 때는 차원이 반드시 같아야 한다.**
+>
+> 차원은 글 하나를 바꾼 숫자의 개수다. 질문과 저장된 공고의 차원이 다르면 서로 견줄 수 없어 뜻으로 찾는 검색이 꺼진다.
+>
+> | 모델 | 도는 곳 | 차원 | t3.small |
+> |---|---|---|---|
+> | 팀 모델(EmbeddingGemma 2 파인튜닝) | 서버 안(로컬) | **768** | 메모리가 모자란다 |
+> | OpenAI `text-embedding-3-small` | 외부 | **512**(이 안내서의 설정) | 된다 |
+>
+> - 로컬 모델로 만든 공고 벡터(768)를 외부 모델의 질문(512)으로 찾을 수 없다
+> - **차원만 같다고 되는 것도 아니다.** 외부 모델을 768로 맞춰도 모델이 다르면 숫자의 뜻이 달라 견줄 수 없고, 서버도 검색을 끈다. 모델을 바꾸면 **공고 전체를 새 모델로 다시 바꿔야 한다**
+> - `--openai-embedding`을 쓰면 공고와 질문을 모두 OpenAI 512로 바꾸므로 따로 맞출 것이 없다
+
 ```text
 8.4를 다시 진행해 줘. 이번에는 OpenAI 임베딩도 켜 줘(--openai-embedding).
 지금 쓰는 다른 선택 사항은 그대로 두고, 끝나면 검색이 켜졌는지 확인해줘.
@@ -314,6 +327,7 @@ bash deploy/testserver/push.sh <public_ip>                                      
 - **`--aura`를 쓰기 전에 사용자의 새 Aura인지 확인한다.** 처음 연결한 DB에 노드가 하나라도 있으면 도구가 쓰지 않고 멈춘다. 이 검사를 피하려고 DB를 비우거나 기록 파일을 만들지 않는다
 - 배포할 때 서버가 그래프를 만들어 Aura에 올린다. `== Aura 적재 OK`를 확인한다. 실패해도 그래프 없이 서비스는 뜬다. 원인은 서버의 `data/pipeline/graph.log`에 있다
 - `--openai-embedding`을 주면 배포할 때 벡터 색인을 만든다. `== 벡터 색인 OK`를 확인한다. 색인은 서버의 `data/index/`에 있고, 다음부터는 바뀐 청크만 OpenAI에 보낸다. 실패하면 단어 검색만으로 뜬다. 기록은 `data/pipeline/index.log`에 있고, 다시 만들려면 `push.sh`를 다시 실행한다. 근거 기준값도 이 모델에 맞춰 바뀌므로 `.env`에서 모델 이름만 고치지 않는다
+- **임베딩 모델과 차원은 색인과 질문이 똑같아야 한다.** `EMBED_MODEL`과 `EMBED_DIM`이 색인의 `meta.json`과 다르면 `/health/index`가 `dense: false`가 되고 단어 검색만 남는다. 팀 로컬 모델은 768, `--openai-embedding`은 512다. 다른 외부 모델로 바꾸려면 `EMBED_*`를 그 모델에 맞추고, 색인을 전부 다시 만들고, 기준값 `NOTICE_QA_DENSE_MIN`과 `SEARCH_DENSE_MIN`도 다시 잰다. 차원만 맞춰 옛 색인을 이어 쓰지 않는다
 - `BIZINFO_API_KEY`와 `KSTARTUP_API_KEY`가 둘 다 있으면 서버 크론에 `deploy/testserver/refresh.sh`가 들어간다. 10분마다 보고, 그날 성공하지 못했으면 돈다(실패는 하루 3번까지)
 - 지금 갱신: 서버의 `~/jiwongak`에서 `bash deploy/testserver/refresh.sh`. 기록: `bash deploy/testserver/refresh.sh --status`, 자세한 내용은 `data/pipeline/refresh.log`와 `data/pipeline/runs/`
 - 갱신은 사용자의 Aura에만 쓰고 Supabase에는 쓰지 않는다
