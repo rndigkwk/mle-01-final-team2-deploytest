@@ -268,15 +268,13 @@ def personal_aura_ready() -> str | None:
 
 
 def personal_aura(run: Run, graph_ok: bool) -> None:
-    """개인용: 본인 Aura에만 쓴다. 처음 적재 때 빈 DB였는지 확인한 곳이 아니면 쓰지 않는다(팀 Aura를 덮어쓰지 않게)."""
+    """개인용: 본인 Aura에만 쓴다. 처음 보는 DB면 personal_graph가 빈 DB인지 먼저 확인한다(팀 Aura를 덮어쓰지 않게)."""
     if not aura_host():
         run.step("aura_sync", "skip", reason="Aura를 쓰지 않는 구성")
     elif not graph_ok:
         run.step("aura_sync", "warn", reason="그래프 내보내기 실패")
-    elif not (host := personal_aura_ready()):
-        run.step("aura_sync", "warn", reason="처음 적재 전이다(refresh.sh --graph)")
     else:
-        run.sh("aura_sync", aura_sync_args(host, run.out.name, run.out / "aura_plan.json", PERSONAL_MAX_DELETE), timeout=1800, fatal=False)
+        run.sh("aura_sync", ["-m", "tools.pipeline.personal_graph", "--no-build"], timeout=1800, fatal=False)
 
 
 def pending_path() -> Path:

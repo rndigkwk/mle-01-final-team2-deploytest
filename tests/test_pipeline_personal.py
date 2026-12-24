@@ -48,26 +48,14 @@ class PersonalTests(unittest.TestCase):
         self.assertEqual(D.new_attachment_ids(att, prev, man), ["N5", "N4", "N2"])
         self.assertEqual(D.new_attachment_ids(att, prev, man, 1), ["N5"])
 
-    def load(self, marker):
-        calls, steps = [], []
-        run = SimpleNamespace(out=self.tmp / "20261224_100000", step=lambda n, s, **k: steps.append((n, s)),
-                              sh=lambda n, args, **k: calls.append(args) or SimpleNamespace(stdout=""))
-        if marker:
-            (self.tmp / "pipeline").mkdir()
-            (self.tmp / "pipeline" / "personal_aura.json").write_text(json.dumps({"host": marker}), encoding="utf-8")
-        with mock.patch.object(D, "DATA", self.tmp), mock.patch.dict(os.environ, HOST):
+    def test_daily_writes_only_through_guard(self):
+        calls = []
+        run = SimpleNamespace(out=self.tmp / "20261224_100000", step=lambda *a, **k: None,
+                              sh=lambda n, args, **k: calls.append(" ".join(args)) or SimpleNamespace(stdout=""))
+        with mock.patch.dict(os.environ, HOST):
             D.load(run, Namespace(no_load=True, no_embed=True, personal=True))
-        return [c[0] for c in calls], steps
-
-    def test_daily_writes_only_registered_aura(self):
-        tools, _ = self.load("mine.databases.neo4j.io")
-        self.assertIn("tools/sync_graph_neo4j.py", tools)
-        self.assertFalse([t for t in tools if "supabase" in t or "ingest" in t])
-
-    def test_daily_refuses_unregistered_aura(self):
-        tools, steps = self.load("other.databases.neo4j.io")
-        self.assertNotIn("tools/sync_graph_neo4j.py", tools)
-        self.assertIn(("aura_sync", "warn"), steps)
+        self.assertEqual(calls[-1], "-m tools.pipeline.personal_graph --no-build")
+        self.assertFalse([c for c in calls if "supabase" in c or "ingest" in c or "sync_graph" in c])
 
     def graph(self, count):
         calls = []
