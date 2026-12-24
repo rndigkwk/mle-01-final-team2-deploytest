@@ -9,6 +9,7 @@
   EMBED_MODEL
   EMBED_DIM
   RAG_INDEX_DIR
+  DENSE_INDEX_RETRIES(기본 0. 외부 API의 분당 한도에 걸릴 때 요청마다 다시 시도할 횟수)
 
 실제 임베딩 재사용 및 색인 구축은 dense.build()가 담당한다.
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -113,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         meta = build(
             chunks,
-            Embedder(cfg, timeout_s=120),
+            Embedder(cfg, timeout_s=120, max_retries=int(os.environ.get("DENSE_INDEX_RETRIES") or 0)),
             cfg.index_path,
             batch=a.batch,
         )

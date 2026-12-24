@@ -529,7 +529,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="개인 계정용 서버(deploy/testserver/refresh.sh): Supabase에 쓰지 않고, 첨부는 새 공고만 받고, 본인 Aura가 있으면 거기에만 쓴다")
     a = ap.parse_args(argv)
     if a.personal:
-        a.no_load = a.no_embed = True
+        a.no_load = True  # 벡터 색인은 EMBED_MODEL이 있는 구성(OpenAI 임베딩)만 서버 파일로 만든다
     started = datetime.now(KST)
     run = Run(RUNS / f"{started:%Y%m%d_%H%M%S}")
     prev_latest = _read(CLEANED / "LATEST")

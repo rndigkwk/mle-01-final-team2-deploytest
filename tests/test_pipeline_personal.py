@@ -1,6 +1,7 @@
 """개인 계정용 갱신: 첨부 이어받기, 새 첨부 고르기, 본인 Aura만 쓰기."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -52,10 +53,18 @@ class PersonalTests(unittest.TestCase):
         calls = []
         run = SimpleNamespace(out=self.tmp / "20261224_100000", step=lambda *a, **k: None,
                               sh=lambda n, args, **k: calls.append(" ".join(args)) or SimpleNamespace(stdout=""))
-        with mock.patch.dict(os.environ, HOST):
-            D.load(run, Namespace(no_load=True, no_embed=True, personal=True))
+        with mock.patch.dict(os.environ, HOST | {"EMBED_MODEL": "m", "EMBED_BASE_URL": "https://e/v1"}):
+            D.load(run, Namespace(no_load=True, no_embed=False, personal=True))
         self.assertEqual(calls[-1], "-m tools.pipeline.personal_graph --no-build")
-        self.assertFalse([c for c in calls if "supabase" in c or "ingest" in c or "sync_graph" in c])
+        self.assertTrue([c for c in calls if "agent.rag.build_index" in c])
+        self.assertFalse([c for c in calls if "vector_store" in c or "supabase" in c or "ingest" in c or "sync_graph" in c])
+
+    def test_thresholds_follow_env(self):
+        code = "from agent.agents import notice_qa as q; from tools.graphrag import no_match as n; print(q.DENSE_MIN, n.DENSE_MIN)"
+        for env, want in (({}, "0.44 0.47"), ({"NOTICE_QA_DENSE_MIN": "0.56", "SEARCH_DENSE_MIN": "0.65"}, "0.56 0.65")):
+            base = {k: v for k, v in os.environ.items() if k not in ("NOTICE_QA_DENSE_MIN", "SEARCH_DENSE_MIN")}
+            r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=base | env, capture_output=True, text=True, check=True)
+            self.assertEqual(r.stdout.strip(), want)
 
     def graph(self, count):
         calls = []

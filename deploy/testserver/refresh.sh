@@ -3,6 +3,7 @@
 #   bash deploy/testserver/refresh.sh            # 지금 한 번
 #   bash deploy/testserver/refresh.sh --if-due   # 크론용(10분마다): 오늘 아직 성공하지 못했으면 돈다. 실패는 하루 3번까지만 다시 한다
 #   bash deploy/testserver/refresh.sh --graph    # 본인 Aura에 그래프만 올린다(deploy.sh가 부른다)
+#   bash deploy/testserver/refresh.sh --index    # 벡터 색인만 만든다(OpenAI 임베딩을 켰을 때 deploy.sh가 부른다)
 #   bash deploy/testserver/refresh.sh --status   # 마지막 갱신 결과
 # 받은 데이터가 검증을 통과해야 바뀌고, 새 데이터로 API가 준비되지 않으면 앞 데이터로 되돌린다. 비밀 값은 출력하지 않는다.
 set -uo pipefail
@@ -29,6 +30,9 @@ SCHEMA=docs/submission/ontology/schema.cypher
 job() { "${BASE[@]}" --profile pipeline run --rm -T -v "$PWD/$SCHEMA:/app/$SCHEMA:ro" pipeline python -m "$@" < /dev/null; }
 
 if [ "$MODE" = "--graph" ]; then job tools.pipeline.personal_graph; exit $?; fi
+# 색인을 쓰다가 서버가 꺼지면 표시가 남아 다음 색인을 막는다. 잠금을 쥔 채로만 지운다. 덜 바뀐 색인은 해시가 달라 새로 만들어진다
+clear_index_mark() { rm -f data/index/*/.writing; }
+if [ "$MODE" = "--index" ]; then clear_index_mark; job agent.rag.build_index --batch 100; exit $?; fi
 
 exec 9>/tmp/jiwongak-refresh.lock
 flock -n 9 || { [ "$MODE" = "--if-due" ] || echo "!! 배포나 다른 갱신이 돌고 있다"; exit 0; }
@@ -70,6 +74,7 @@ fi
 echo "== $(TZ=Asia/Seoul date '+%F %T') 공고 갱신 시작(지금 $(latest))"
 echo "$TODAY $((RESULT + 1))" > "$STATE" # 도중에 꺼져도 한 번으로 센다
 latest > "$PENDING"
+clear_index_mark
 job tools.pipeline.daily --personal --cleanup
 RC=$?
 apply || exit 1

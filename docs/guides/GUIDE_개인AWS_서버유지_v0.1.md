@@ -16,7 +16,7 @@
 | 로그인·저장(Supabase) | 계정, 프로필, 대화 저장 | 회원 장부 | 내 Supabase(무료 요금제) |
 | 그래프 DB(Neo4j Aura) | 공고·조건·법령의 연결 관계 | 연결 지도 | 내 Aura(무료 요금제) |
 | AI 답변 | 문장으로 설명 | 상담 직원 | OpenAI(쓴 만큼 요금). 원하면 내 RunPod의 vLLM을 더한다([선택](#선택-runpod-vllm으로-답하기)) |
-| 검색 모델 | 뜻이 비슷한 공고 찾기 | 전문 사서 | **뺀다**(팀 비공개 모델) |
+| 검색 모델 | 뜻이 비슷한 공고 찾기 | 전문 사서 | **뺀다**(팀 비공개 모델이고 메모리를 많이 쓴다). 원하면 OpenAI 임베딩을 켠다([선택](#선택-뜻으로-찾는-검색-켜기)) |
 
 **AWS로 다시 배포한 방식은 이렇다.** 서버 설계도(테라폼)를 파일로 적어 두고, 명령 한 번으로 서버·고정 주소·자동 끄기 예약을 만든다. 그다음 스크립트가 코드와 공고 데이터를 서버로 보내 실행하고, 웹이 그 서버를 바라보게 주소를 바꾼다. 설계도가 파일이라 다른 계정에서도 같은 서버를 만들 수 있다.
 
@@ -24,7 +24,7 @@
 
 **팀 서버보다 못한 점**
 
-- 검색이 단어 중심이라, 뜻은 비슷하지만 단어가 다른 공고를 놓칠 수 있다. 팀이 파인튜닝한 답변 모델 대신 OpenAI나 공개 모델이 답한다
+- 검색이 단어 중심이라, 뜻은 비슷하지만 단어가 다른 공고를 놓칠 수 있다. [선택 사항](#선택-뜻으로-찾는-검색-켜기)을 켜면 나아지지만 팀 모델보다는 부정확하다. 팀이 파인튜닝한 답변 모델 대신 OpenAI나 공개 모델이 답한다
 - 새 공고의 신청서 양식 파일은 모으지 않는다. K-Startup 공고는 첨부 파일 내용도 들어오지 않는다(사이트가 자동 수집을 막는다)
 - 팀 서버의 회원·대화 기록은 옮기지 않는다. 다른 사람의 개인정보다
 
@@ -125,6 +125,21 @@ AI가 안내하는 대로 Supabase 화면에서 SQL을 실행하고, **Authentic
 ```
 
 **성공하면:** 내 Vercel 주소로 들어가 로그인 화면의 **데모 계정(이메일·비밀번호)으로 로그인**을 펼쳐 2단계에서 만든 계정으로 로그인하고, 질문에 답이 나온다.
+
+### 선택. 뜻으로 찾는 검색 켜기
+
+단어가 달라도 뜻이 비슷한 공고를 찾는다. OpenAI의 임베딩(글을 숫자로 바꿔 뜻을 견주는 기능)을 쓴다. 더 가입할 곳은 없고, 작은 서버(t3.small) 그대로 쓴다.
+
+- 요금은 공고 전체를 처음 바꿀 때 $1이 안 되고, 그 뒤에는 새 공고와 질문만큼만 나온다. 3장에서 건 OpenAI 한도 안에서 쓴다
+- 공고를 찾을 때도 질문이 OpenAI로 간다. 답변은 이미 OpenAI가 하고 있다
+- 매일 갱신할 때 새 공고도 함께 바꾼다. OpenAI가 응답하지 않으면 단어로만 찾는다
+
+```text
+8.4를 다시 진행해 줘. 이번에는 OpenAI 임베딩도 켜 줘(--openai-embedding).
+지금 쓰는 다른 선택 사항은 그대로 두고, 끝나면 검색이 켜졌는지 확인해줘.
+```
+
+**성공하면:** AI가 `벡터 색인 OK`와 `dense: true`를 확인해 준다.
 
 ### 선택. RunPod vLLM으로 답하기
 
@@ -295,9 +310,10 @@ TEST_DATA_TGZ=<데이터 파일> bash deploy/testserver/push.sh <public_ip> --wi
 bash deploy/testserver/push.sh <public_ip>                                            # 설정·코드만 바꿀 때
 ```
 
-- `--personal`은 OpenAI와 Supabase가 기본이다. Aura는 `--aura`, RunPod는 `--vllm-base-url`을 줄 때만 쓴다. 주지 않으면 `.env`에 값이 있어도 서버로 보내지 않는다
+- `--personal`은 OpenAI와 Supabase가 기본이다. Aura는 `--aura`, OpenAI 임베딩은 `--openai-embedding`, RunPod는 `--vllm-base-url`을 줄 때만 쓴다. 주지 않으면 `.env`에 값이 있어도 서버로 보내지 않는다
 - **`--aura`를 쓰기 전에 사용자의 새 Aura인지 확인한다.** 처음 연결한 DB에 노드가 하나라도 있으면 도구가 쓰지 않고 멈춘다. 이 검사를 피하려고 DB를 비우거나 기록 파일을 만들지 않는다
 - 배포할 때 서버가 그래프를 만들어 Aura에 올린다. `== Aura 적재 OK`를 확인한다. 실패해도 그래프 없이 서비스는 뜬다. 원인은 서버의 `data/pipeline/graph.log`에 있다
+- `--openai-embedding`을 주면 배포할 때 벡터 색인을 만든다. `== 벡터 색인 OK`를 확인한다. 색인은 서버의 `data/index/`에 있고, 다음부터는 바뀐 청크만 OpenAI에 보낸다. 실패하면 단어 검색만으로 뜬다. 기록은 `data/pipeline/index.log`에 있고, 다시 만들려면 `push.sh`를 다시 실행한다. 근거 기준값도 이 모델에 맞춰 바뀌므로 `.env`에서 모델 이름만 고치지 않는다
 - `BIZINFO_API_KEY`와 `KSTARTUP_API_KEY`가 둘 다 있으면 서버 크론에 `deploy/testserver/refresh.sh`가 들어간다. 10분마다 보고, 그날 성공하지 못했으면 돈다(실패는 하루 3번까지)
 - 지금 갱신: 서버의 `~/jiwongak`에서 `bash deploy/testserver/refresh.sh`. 기록: `bash deploy/testserver/refresh.sh --status`, 자세한 내용은 `data/pipeline/refresh.log`와 `data/pipeline/runs/`
 - 갱신은 사용자의 Aura에만 쓰고 Supabase에는 쓰지 않는다
@@ -318,7 +334,7 @@ Supabase → Authentication → URL Configuration의 Site URL을 `https://<프�
 | 준비 상태 | `https://<api_domain>/health/ready` | `status: ready` |
 | 데이터 날짜 | `/api/meta` | 넣은 스냅숏 번호 |
 | 답변 모델 | `/health/llm` | `openai_default: true`. RunPod를 연결했으면 `vllm_primary`, `vllm_notice`도 `true` |
-| 검색 | `/health/index` | `dense: false`가 **정상**이다(임베딩을 쓰지 않는다). Aura를 쓰면 `graph_boost.index`가 `neo4j` |
+| 검색 | `/health/index` | `dense: false`가 **정상**이다(임베딩을 쓰지 않는다). OpenAI 임베딩을 켰으면 `dense: true`, `model: text-embedding-3-small`이고 `indexed`가 `chunks` 이상이다. Aura를 쓰면 `graph_boost.index`가 `neo4j` |
 | 공고 갱신 | `refresh.sh --status` | 켠 날짜와 `ok` |
 | 로그인·답변 | 사용자가 웹에서 로그인해 질문 | 근거가 붙은 답 |
 | 자동 끄기 | `aws scheduler get-schedule --name jiwongak-test-stop` | `ENABLED`, `Asia/Seoul` |
@@ -354,6 +370,7 @@ Supabase → Authentication → URL Configuration의 Site URL을 `https://<프�
    bash deploy/testserver/push.sh <public_ip>
    ```
 
+- `--openai-embedding`을 쓰고 있었으면 위 명령에도 넣는다. 빠뜨리면 꺼진다
 - 연결을 뺄 때는 `--vllm-base-url` 없이 다시 만들고 `push.sh`를 실행한다
 - Pod를 껐다 켜면 주소는 그대로지만 그래픽카드가 남아 있지 않을 수 있다. 새로 만들면 주소가 바뀌므로 4번을 다시 한다
 - 다른 모델은 `--vllm-model <이름>`으로 넣는다. 공고 질의는 `Qwen/Qwen3.5-9B`라는 이름을 부르므로, 그 이름이 없으면 OpenAI 등 다음 모델로 넘어간다
@@ -373,6 +390,8 @@ Supabase → Authentication → URL Configuration의 Site URL을 `https://<프�
 | 갱신할 때 메모리(t3.small) | 새 첨부 50건을 읽을 때 최고 1.7GB에 스왑 1.1GB를 썼고 메모리 부족으로 죽은 것은 없다. 교체할 때 API가 다시 뜨는 약 20초만 응답이 끊겼다 |
 | Aura 적재 | 빈 Neo4j 5.26에 노드 약 3만 개·관계 약 5만 8천 개를 1분 안팎에 올렸다. 내용이 든 DB는 거부했다. 꺼져 있으면 그래프만 빼고 공고는 갱신됐다. 시험은 서버 안에 띄운 Neo4j로 했다 |
 | RunPod vLLM | `Qwen/Qwen3.5-9B` 이름으로 연결해 답했다(지원사업 찾기 12.9초, 공고 질의 3.0초). 주소가 응답하지 않으면 OpenAI로 넘어갔다(7.3초, 3.1초). 시험은 팀 Pod로 했다 |
+| OpenAI 임베딩(t3.small, Aura 없이) | 청크 15,265개를 1분 만에 색인했다. 지원사업 찾기 7.1초, 공고 질의 4.5초. 갱신은 새 첨부 50건을 읽고 10분 걸렸고, 최고 메모리 1.7GB에 스왑 0.9GB였다. 메모리 부족으로 죽은 것은 없다. 색인 파일을 일부러 망가뜨리니 다음 실행이 2분 만에 새로 만들었다 |
+| OpenAI 임베딩의 검색 품질 | 평가 질문 40개에서 nDCG@10이 단어 검색 0.669, 임베딩을 더하면 0.729(차이 95% 구간 0.001~0.120, 24개 나아지고 16개 나빠짐). 정답은 LLM이 매겼고, 그 뒤 새로 나온 공고는 뺐다. 정상 질문 40개 중 1개는 "근거 없음"으로 거절됐다 |
 | **실제 Aura Free 인스턴스, 8.8대로 새 Pod 만들기** | **하지 못함.** 이미지, 공개 모델, 키 설정 이름이 있는 것까지만 확인했다 |
 | **새로 발급한 공고 API 키로 수집** | **하지 못함.** 팀 키로 시험했다 |
 | **새 AWS 계정에서 처음부터 만들기** | **하지 못함.** 팀 계정에서만 확인했다 |
