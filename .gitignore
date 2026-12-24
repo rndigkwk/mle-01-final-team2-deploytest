@@ -54,3 +54,4 @@ data/smes24/auto.jsonl
 data/smes24/auto_report.json
 # 테스트 서버로 보낼 .env(비밀 값, deploy/testserver/make_env.py가 만든다)
 .env.testserver
+jiwongak-data*.tar.gz

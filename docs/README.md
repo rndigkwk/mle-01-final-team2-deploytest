@@ -75,6 +75,7 @@ docs/
 | 개발 환경 만들기 | [개발 시작](guides/GUIDE_개발시작_v0.1.md), [도구 사용](guides/GUIDE_도구_사용안내_v0.1.md) |
 | 배포와 데이터 수집 | [배포 점검](guides/GUIDE_배포점검_v0.1.md) |
 | 장애가 났을 때 | [장애 복구와 플랜 B](guides/RUNBOOK_장애복구_플랜B_v0.1.md) |
+| 프로젝트가 끝난 뒤 개인 AWS 계정으로 서버 유지(비전공자용) | [개인 AWS 서버 유지 안내서](guides/GUIDE_개인AWS_서버유지_v0.1.md) |
 | 필요한 날만 켜는 AWS 테스트 서버 | [AWS 테스트 서버 절차](guides/RUNBOOK_AWS테스트서버_v0.1.md) |
 | 오라클 무료 티어에 배포(중단) | [오라클 배포 절차](guides/RUNBOOK_오라클배포_v0.1.md) |
 | 모니터링 | [모니터링](guides/GUIDE_모니터링_v0.1.md) |

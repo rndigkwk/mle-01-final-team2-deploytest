@@ -21,6 +21,12 @@ class MakeEnv(unittest.TestCase):
         self.assertIn("VLLM_API_KEY", str(e.exception))
         self.assertNotIn("v-", str(e.exception))
 
+    def test_personal_needs_only_openai_and_supabase(self):
+        src = {k: SRC[k] for k in ("SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SECRET_KEY", "ADMIN_EMAILS", "OPEN_API")}
+        out = build(src, *ARGS[:2], personal=True)
+        self.assertFalse([k for k in out if k.startswith(("VLLM", "NEO4J", "EMBED", "COMPOSE", "VECTOR"))])
+        self.assertTrue(all(out.values()))
+
 
 if __name__ == "__main__":
     unittest.main()
