@@ -4,7 +4,7 @@
 처음에는 **빈 DB일 때만** 쓴다. 팀 Aura 접속 정보가 잘못 들어와도 덮어쓰지 않게 하기 위해서다.
 한 번 올리면 호스트를 data/pipeline/personal_aura.json에 적고, 다음부터는 그 DB에 바뀐 것만 맞춘다.
 --no-build: 그래프 파일이 이미 최신이면 다시 만들지 않는다
-종료 코드: 0 성공, 4 비어 있지 않은 처음 보는 DB(쓰지 않음), 5 접속 실패, 그 밖은 sync_graph_neo4j.py의 코드
+종료 코드: 0 성공, 4 비어 있지 않은 처음 보는 DB(쓰지 않음), 5 접속 실패, 6 색인 정의 파일 없음, 그 밖은 sync_graph_neo4j.py의 코드
 """
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from tools.pipeline import daily as D
+
+SCHEMA = REPO / "docs" / "submission" / "ontology" / "schema.cypher"
 
 
 def count_nodes() -> int:
@@ -35,6 +37,9 @@ def main(run=subprocess.run, count=count_nodes, build=True) -> int:
     if not host:
         print("Aura를 쓰지 않는 구성이다")
         return 0
+    if not SCHEMA.is_file():
+        print("!! 색인 정의(docs/submission/ontology/schema.cypher)가 없어 쓰지 않았다")
+        return 6
     if D.personal_aura_ready() != host:
         try:
             n = count()

@@ -13,7 +13,7 @@ TAG="$(git rev-parse --short HEAD)-$(date +%m%d%H%M)"
 
 "${SSH[@]}" 'cloud-init status --wait >/dev/null; docker version --format "docker {{.Server.Version}} {{.Server.Arch}}"; mkdir -p ~/jiwongak'
 # 커밋된 파일만 보낸다. autocrlf를 꺼야 윈도우에서도 셸 스크립트 줄바꿈이 LF로 간다
-git -c core.autocrlf=false archive --format=tar.gz HEAD api agent config tools deploy requirements.lock.txt requirements-pipeline.txt .dockerignore \
+git -c core.autocrlf=false archive --format=tar.gz HEAD api agent config tools deploy requirements.lock.txt requirements-pipeline.txt .dockerignore docs/submission/ontology/schema.cypher \
   | "${SSH[@]}" 'tar -xzf - -C ~/jiwongak'
 if [ "${2:-}" = "--with-data" ]; then
   DATA="${TEST_DATA_TGZ:-}" # 운영 서버에서 받은 최신 묶음이 있으면 그것을 쓴다

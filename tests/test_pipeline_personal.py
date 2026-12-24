@@ -63,6 +63,11 @@ class PersonalTests(unittest.TestCase):
             rc = G.main(run=lambda a, **k: calls.append(a[1]) or SimpleNamespace(returncode=0), count=count)
         return rc, calls
 
+    def test_no_write_without_index_definitions(self):
+        self.assertTrue(G.SCHEMA.is_file())
+        with mock.patch.object(G, "SCHEMA", self.tmp / "none"):
+            self.assertEqual(self.graph(lambda: 0), (6, []))
+
     def test_first_load_needs_empty_db(self):
         self.assertEqual(self.graph(lambda: 7), (4, []))
         self.assertEqual(self.graph(mock.Mock(side_effect=OSError("secret")))[0], 5)

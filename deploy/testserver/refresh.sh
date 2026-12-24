@@ -24,7 +24,9 @@ mkdir -p data/pipeline
 BASE=(docker compose --env-file .env -p jiwongak-test -f deploy/aws/docker-compose.yml)
 compose() { "${BASE[@]}" -f deploy/testserver/docker-compose.yml "$@"; }
 # 덧씌우기 파일이 파이프라인을 막아 두므로 여기서만 기본 구성으로 띄운다. 도구가 Supabase에 쓰지 않게 --personal로만 부른다
-job() { "${BASE[@]}" --profile pipeline run --rm -T pipeline python -m "$@" < /dev/null; }
+# schema.cypher(그래프 색인 정의)는 docs/에 있어 이미지에 없으므로 붙인다. 없으면 Aura 적재가 수십 배 느려진다
+SCHEMA=docs/submission/ontology/schema.cypher
+job() { "${BASE[@]}" --profile pipeline run --rm -T -v "$PWD/$SCHEMA:/app/$SCHEMA:ro" pipeline python -m "$@" < /dev/null; }
 
 if [ "$MODE" = "--graph" ]; then job tools.pipeline.personal_graph; exit $?; fi
 
