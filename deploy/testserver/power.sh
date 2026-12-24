@@ -9,8 +9,10 @@ case "${1:-status}" in
   on)
     aws ec2 start-instances --instance-ids "$ID" --query 'StartingInstances[0].CurrentState.Name' --output text
     end=$((SECONDS + 600))
-    until curl -fs -m 10 -o /dev/null "$URL"; do
+    ok=0 # 부팅 중에 API가 한 번 다시 뜨므로 30초 동안 이어서 응답해야 준비된 것으로 본다
+    while [ "$ok" -lt 6 ]; do
       [ "$SECONDS" -lt "$end" ] || { echo "!! 10분 안에 준비되지 않았다"; exit 1; }
+      if curl -fs -m 10 -o /dev/null "$URL"; then ok=$((ok + 1)); else ok=0; fi
       sleep 5
     done
     echo "준비 완료: ${SECONDS}초" ;;
